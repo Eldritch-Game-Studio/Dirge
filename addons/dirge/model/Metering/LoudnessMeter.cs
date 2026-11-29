@@ -27,7 +27,6 @@ public sealed class LoudnessMeter
     private const double LoudnessOffset = -0.691;
     private const int StepsPerBlock = 4;      // 400 ms / 100 ms
     private const int StepsPerShortTerm = 30; // 3 s / 100 ms
-    private const int Oversampling = 4;
     private const int Taps = 12;
 
     /// <summary>BS.1770-4 Annex 2 interpolation filter, phase-major (4 phases × 12 taps).</summary>
@@ -184,21 +183,29 @@ public sealed class LoudnessMeter
         int offset = channel * Taps;
         int newest = _historyPos;
         h[offset + newest] = sample;
-        for (int phase = 0; phase < Oversampling; phase++)
+        // Each phase uses the same history in the same order; traverse the ring once.
+        double phase0 = 0, phase1 = 0, phase2 = 0, phase3 = 0;
+        for (int k = 0, index = newest; k < Taps; k++)
         {
-            double acc = 0;
-            int firBase = phase * Taps;
-            int idx = newest;
-            for (int k = 0; k < Taps; k++)
-            {
-                acc += TruePeakFir[firBase + k] * h[offset + idx];
-                idx = idx == 0 ? Taps - 1 : idx - 1;
-            }
-            float mag = (float)Math.Abs(acc);
-            if (mag > _truePeak) _truePeak = mag;
+            float previous = h[offset + index];
+            phase0 += TruePeakFir[k] * previous;
+            phase1 += TruePeakFir[Taps + k] * previous;
+            phase2 += TruePeakFir[2 * Taps + k] * previous;
+            phase3 += TruePeakFir[3 * Taps + k] * previous;
+            index = index == 0 ? Taps - 1 : index - 1;
         }
+        float peak = GreaterMagnitude(_truePeak, phase0);
+        peak = GreaterMagnitude(peak, phase1);
+        peak = GreaterMagnitude(peak, phase2);
+        _truePeak = GreaterMagnitude(peak, phase3);
         // All channels of a frame share one write position; advance it after the last channel.
-        if (channel == _channels - 1) _historyPos = (_historyPos + 1) % Taps;
+        if (channel == _channels - 1) _historyPos = newest == Taps - 1 ? 0 : newest + 1;
+    }
+
+    private static float GreaterMagnitude(float peak, double value)
+    {
+        float magnitude = (float)Math.Abs(value);
+        return magnitude > peak ? magnitude : peak;
     }
 
     private void CompleteStep()

@@ -4,12 +4,14 @@ using Godot;
 
 namespace Dirge.Driver;
 
+/// <summary>Read stereo frames into caller-owned interleaved left/right storage, returning the number of complete frames read.</summary>
+public delegate int StereoCaptureReader(AudioEffectCapture capture, Span<float> destination);
+
 /// <summary>
 /// Measures the program loudness of the Master bus: an <see cref="AudioEffectCapture"/> appended after the authored
 /// effect chain (so authored effect indices are untouched) is drained every frame into a <see cref="LoudnessMeter"/>.
-/// The capture is re-appended by <see cref="AudioDriver.LoadMixer"/> after each mixer rebuild. The only steady-state
-/// allocation is the <c>Vector2[]</c> returned by <see cref="AudioEffectCapture.GetBuffer"/>; the stock C# binding has no
-/// span overload, and the interleaved float buffer handed to the meter is reused.
+/// The capture is re-appended by <see cref="AudioDriver.LoadMixer"/> after each mixer rebuild. Hosts with a span
+/// capture API can supply it without changing the meter or linking Dirge against a fork-specific engine API.
 /// </summary>
 public sealed class LoudnessCapture : IDisposable
 {
@@ -18,12 +20,16 @@ public sealed class LoudnessCapture : IDisposable
     private const int MaxFramesPerPoll = 1 << 16;
 
     private readonly AudioEffectCapture _effect = new() { BufferLength = BufferSeconds };
+    private readonly StereoCaptureReader _read;
     private LoudnessMeter _meter;
     private float[] _interleaved = new float[4096];
     private int _sampleRate;
 
-    public LoudnessCapture()
+    public LoudnessCapture() : this(null) { }
+
+    public LoudnessCapture(StereoCaptureReader? read)
     {
+        _read = read ?? ReadStockCapture;
         _sampleRate = (int)Math.Round(AudioServer.GetMixRate());
         _meter = new LoudnessMeter(_sampleRate, 2);
     }
@@ -95,20 +101,25 @@ public sealed class LoudnessCapture : IDisposable
             frames = MaxFramesPerPoll;
         }
 
-        Vector2[] stereo = _effect.GetBuffer(frames);
-        int samples = stereo.Length * 2;
+        int samples = frames * 2;
         if (_interleaved.Length < samples)
         {
             Array.Resize(ref _interleaved, Math.Max(samples, _interleaved.Length * 2));
         }
 
+        int read = _read(_effect, _interleaved.AsSpan(0, samples));
+        _meter.Push(_interleaved.AsSpan(0, read * 2));
+    }
+
+    private static int ReadStockCapture(AudioEffectCapture capture, Span<float> destination)
+    {
+        Vector2[] stereo = capture.GetBuffer(destination.Length / 2);
         for (int i = 0, s = 0; i < stereo.Length; i++, s += 2)
         {
-            _interleaved[s] = stereo[i].X;
-            _interleaved[s + 1] = stereo[i].Y;
+            destination[s] = stereo[i].X;
+            destination[s + 1] = stereo[i].Y;
         }
-
-        _meter.Push(new ReadOnlySpan<float>(_interleaved, 0, samples));
+        return stereo.Length;
     }
 
     private int IndexOnMaster()

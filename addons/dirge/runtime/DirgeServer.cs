@@ -54,6 +54,9 @@ public partial class DirgeServer : Node
     [Export]
     public bool MeterLoudness { get; set; } = true;
 
+    /// <summary>Optional engine-specific stereo reader used only by the loudness meter.</summary>
+    public StereoCaptureReader? MeterCaptureReader { get; init; }
+
     private readonly AssetCatalog _assets = new();
     private readonly BankLoader _banks;
     private readonly Dictionary<int, EventInstance> _handles = new();
@@ -148,7 +151,7 @@ public partial class DirgeServer : Node
         _driver.VoiceFinished += OnVoiceFinished;
         if (MeterLoudness)
         {
-            _loudness = new LoudnessCapture();
+            _loudness = new LoudnessCapture(MeterCaptureReader);
             _driver.Capture = _loudness;
         }
 
@@ -174,7 +177,7 @@ public partial class DirgeServer : Node
         // Re-entering after a removal: _Ready does not run again, so recreate the meter the exit disposed.
         if (_driver is not null && MeterLoudness && _loudness is null)
         {
-            _loudness = new LoudnessCapture();
+            _loudness = new LoudnessCapture(MeterCaptureReader);
             _driver.Capture = _loudness;
         }
     }

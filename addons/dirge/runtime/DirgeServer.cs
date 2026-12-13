@@ -67,7 +67,7 @@ public partial class DirgeServer : Node
     private readonly string _platform = MapPlatform(OS.GetName());
     private AudioDriver? _driver;
     private DirgeSystem? _system;
-    private long _lastUpdateTimestamp;
+    private AudioClock _clock = new(0);
     private LiveUpdateHost? _live;
     private LoudnessCapture? _loudness;
     private int _nextHandle = 1;
@@ -147,6 +147,7 @@ public partial class DirgeServer : Node
 
     public override void _Ready()
     {
+        _clock = new AudioClock(AudioClock.MovieFps(Engine.GetWriteMoviePath().Length > 0, OS.GetCmdlineArgs()));
         _driver = new AudioDriver(this, _assets);
         _driver.VoiceFinished += OnVoiceFinished;
         if (MeterLoudness)
@@ -291,8 +292,8 @@ public partial class DirgeServer : Node
 
         _driver.LoadMixer(project.Mixer);
         _system = new DirgeSystem(project, Seed, _assets, platform: _platform,
-            elapsedSinceLastUpdate: ElapsedSinceLastUpdate) { Locale = TranslationServer.GetLocale() };
-        _lastUpdateTimestamp = 0;
+            elapsedSinceLastUpdate: _clock.IsMovie ? null : _clock.ElapsedSinceLastUpdate) { Locale = TranslationServer.GetLocale() };
+        _clock.Reset();
         _loudness?.Reset();
         if (_pendingLivePort > 0)
         {
@@ -390,11 +391,8 @@ public partial class DirgeServer : Node
 
     public override void _Notification(int what)
     {
-        if (what == NotificationPaused || what == NotificationDisabled) _lastUpdateTimestamp = 0;
+        if (what == NotificationPaused || what == NotificationDisabled) _clock.Reset();
     }
-
-    private double ElapsedSinceLastUpdate() => _lastUpdateTimestamp == 0 ? 0
-        : Stopwatch.GetElapsedTime(_lastUpdateTimestamp).TotalSeconds;
 
     public override void _Process(double delta)
     {
@@ -406,13 +404,9 @@ public partial class DirgeServer : Node
         }
 
         _updateWatch.Restart();
-        // Native streams advance in real time, not the engine's smoothed/scaled frame delta.
-        // Startup loading can surface as a large delta on a later frame and otherwise stop
-        // a short voice before its first audio mix. Paused/disabled intervals start a fresh clock.
-        long now = Stopwatch.GetTimestamp();
-        double elapsed = _lastUpdateTimestamp == 0 ? 0 : Stopwatch.GetElapsedTime(_lastUpdateTimestamp, now).TotalSeconds;
-        _lastUpdateTimestamp = now;
-        _system.Update(elapsed);
+        // Native streams use wall time, not smoothed/scaled gameplay delta. Movie Maker instead
+        // mixes one fixed audio block per rendered frame; its starts/seeks stay on model boundaries.
+        _system.Update(_clock.Tick());
         _updateWatch.Stop();
         LastUpdateMs = _updateWatch.Elapsed.TotalMilliseconds;
         Flush();

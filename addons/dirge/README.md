@@ -31,6 +31,8 @@ C#: `GetNode<DirgeServer>("/root/DirgeServer").System` is the `DirgeSystem`; `Ge
 
 The server uses a monotonic wall clock rather than the engine's smoothed/scaled frame delta. Starts and seeks are stamped at the mutation boundary: only subsequent elapsed time advances that instance on its next tick; other instances keep the whole interval. The first tick after load or pause/disable still advances zero seconds. Native play/seek commands use the resulting voice position, and profiler replay records the boundary offset without requiring a live clock. Engine-free `DirgeSystem.Update(dt)` callers retain tick-boundary timing unless they supply the driver's `elapsedSinceLastUpdate` clock.
 
+Movie Maker (`--write-movie`) instead advances one unscaled audio frame per tick at `--fixed-fps` (Godot's default: 60), with tick-boundary starts/seeks. Rendering time and gameplay time scale cannot age a token faster than the recorded audio. `--fixed-fps` without Movie Maker retains the native wall clock.
+
 Live update: run the game with `-- --dirge-live` and use **Live → Connect…** in the editor. In-game overlay: **F9** in debug builds.
 
 Editor responsiveness: browser selection updates only the old/new rows; unchanged tag chips, transport parameters, event-toolbar controls and effect rows stay mounted. Mixer refreshes follow mixer/snapshot change scopes instead of rebuilding for unrelated edits. Retained controls resolve their current event when invoked, so selection changes and undo/redo do not leave stale edit targets. NecronomiDOM rematches selectors while reusing computed values only when their source generation, inputs and dependencies remain valid.

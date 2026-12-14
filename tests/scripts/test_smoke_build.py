@@ -77,7 +77,8 @@ class SmokeBuildTests(unittest.TestCase):
                 godot = tools / "godot"
                 godot.write_text("#!/usr/bin/env python3\nimport os, sys\n"
                                  "if 'res://demo/demo.tscn' in sys.argv: print(os.environ['DEMO_PROBE'] + 'DIRGE_SMOKE PASS')\n"
-                                 "if 'res://demo/sandbox/sandbox.tscn' in sys.argv: print('SANDBOX_SMOKE PASS')\n")
+                                 "if 'res://demo/sandbox/sandbox.tscn' in sys.argv: print('SANDBOX_SMOKE PASS')\n"
+                                 "if 'res://tests/godot/audio_clock_proof.tscn' in sys.argv: print('DIRGE_AUDIO_CLOCK native PASS')\n")
                 godot.chmod(0o755)
                 summary = root / "summary.md"
                 environment = dict(os.environ, PATH=str(tools) + os.pathsep + os.environ["PATH"],
@@ -95,6 +96,7 @@ class SmokeBuildTests(unittest.TestCase):
                 reported = probe.removeprefix("DIRGE_NATIVE_PENDING_PAUSE ").strip()
                 self.assertIn(f"{annotation} title=Native pending pause::{reported}", result.stdout)
                 self.assertIn(reported, summary.read_text())
+                self.assertIn("DIRGE_AUDIO_CLOCK native PASS", (root / "logs/audio-clock-native.log").read_text())
 
 
 if __name__ == "__main__":

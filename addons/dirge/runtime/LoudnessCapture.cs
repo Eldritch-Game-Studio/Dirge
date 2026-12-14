@@ -45,6 +45,11 @@ public sealed class LoudnessCapture : IDisposable
     /// <summary>True while the capture effect sits on bus 0.</summary>
     public bool IsInstalled => IndexOnMaster() >= 0;
 
+    // Counts silence and discarded ring-buffer frames too; the Movie Maker clock never depends on meter polling.
+    internal double MixedSeconds => (_effect.GetPushedFrames() + _effect.GetDiscardedFrames()) / (double)AudioServer.GetMixRate();
+
+    internal void DiscardSamples() => _effect.ClearBuffer();
+
     /// <summary>Appends the capture effect to the Master bus (after every authored effect) unless it is already there.</summary>
     public void Install()
     {

@@ -114,6 +114,8 @@ The responsiveness measurements in the Unreleased changelog were collected with 
 
 Namespaces: `Dirge.Driver` (`DirgeServer`, `DirgeStats`), `Dirge.Runtime` (model runtime), `Dirge.Project` (authored data). `Attributes3D(Position, Velocity, Forward, Up)` uses `System.Numerics.Vector3`.
 
+`DirgeServer` follows native audio's monotonic wall clock in normal play. Movie Maker instead follows the Master's unscaled mixed-sample counter (including silence and meter-ring overflow), at mixer-block resolution, with deterministic tick-boundary starts/seeks. Gameplay time scale never scales either audio clock.
+
 #### Explicit spatial worlds (source implementation; runtime qualification required)
 
 `SpatialRegionId(int Value)` identifies a coordinate/world domain, not a seat or mixer. `default`/zero keeps the

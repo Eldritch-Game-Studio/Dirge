@@ -93,4 +93,9 @@ else
   exit 1
 fi
 
+echo "smoke: native audio clock (offline clock covered by model tests)"
+"${godot[@]}" --headless --audio-driver Dummy --path . res://tests/godot/audio_clock_proof.tscn \
+  >"$log_dir/audio-clock-native.log" 2>&1 || { cat "$log_dir/audio-clock-native.log"; exit 1; }
+grep -q '^DIRGE_AUDIO_CLOCK native PASS' "$log_dir/audio-clock-native.log"
+
 echo "smoke: PASS"

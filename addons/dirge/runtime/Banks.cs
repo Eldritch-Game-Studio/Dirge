@@ -132,9 +132,11 @@ public sealed class BankLoader
             return;
         }
 
+        // Keep the native output wrapper alive across every poll, including concurrent GC/finalizers.
+        using var progress = new Godot.Collections.Array();
         foreach (KeyValuePair<string, int> pair in _inflight)
         {
-            ResourceLoader.ThreadLoadStatus status = ResourceLoader.LoadThreadedGetStatus(pair.Key);
+            ResourceLoader.ThreadLoadStatus status = ResourceLoader.LoadThreadedGetStatus(pair.Key, progress);
             if (status == ResourceLoader.ThreadLoadStatus.InProgress)
             {
                 continue;

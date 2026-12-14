@@ -50,7 +50,7 @@ public partial class DirgeServer : Node
     [Export]
     public int LiveUpdatePort { get; set; }
 
-    /// <summary>Append an <see cref="AudioEffectCapture"/> to Master and measure LUFS/true peak (<see cref="Loudness"/>).</summary>
+    /// <summary>Measure Master LUFS/true peak (<see cref="Loudness"/>). Movie Maker keeps a timing-only capture even when disabled.</summary>
     [Export]
     public bool MeterLoudness { get; set; } = true;
 
@@ -67,9 +67,10 @@ public partial class DirgeServer : Node
     private readonly string _platform = MapPlatform(OS.GetName());
     private AudioDriver? _driver;
     private DirgeSystem? _system;
-    private AudioClock _clock = new(0);
+    private AudioClock _clock = new(false);
     private LiveUpdateHost? _live;
     private LoudnessCapture? _loudness;
+    private LoudnessCapture? _movieClockCapture;
     private int _nextHandle = 1;
     /// <summary>Port requested by <see cref="LiveUpdatePort"/>/<c>--dirge-live</c>, bound by the first <see cref="Load(AudioProject)"/>; 0 = none.</summary>
     private int _pendingLivePort;
@@ -147,14 +148,10 @@ public partial class DirgeServer : Node
 
     public override void _Ready()
     {
-        _clock = new AudioClock(AudioClock.MovieFps(Engine.GetWriteMoviePath().Length > 0, OS.GetCmdlineArgs()));
+        _clock = new AudioClock(Engine.GetWriteMoviePath().Length > 0);
         _driver = new AudioDriver(this, _assets);
         _driver.VoiceFinished += OnVoiceFinished;
-        if (MeterLoudness)
-        {
-            _loudness = new LoudnessCapture(MeterCaptureReader);
-            _driver.Capture = _loudness;
-        }
+        CreateCapture();
 
         // The live port belongs to the server that owns a project. A server with nothing to load (the plugin's autoload
         // without dirge/project_path) must not take it from a scene-local server; it binds when Load() is first called.
@@ -175,12 +172,17 @@ public partial class DirgeServer : Node
 
     public override void _EnterTree()
     {
-        // Re-entering after a removal: _Ready does not run again, so recreate the meter the exit disposed.
-        if (_driver is not null && MeterLoudness && _loudness is null)
-        {
-            _loudness = new LoudnessCapture(MeterCaptureReader);
-            _driver.Capture = _loudness;
-        }
+        // Re-entering after a removal: _Ready does not run again.
+        if (_driver is not null && _loudness is null && _movieClockCapture is null) CreateCapture();
+    }
+
+    private void CreateCapture()
+    {
+        if (!MeterLoudness && !_clock.IsMovie) return;
+        var capture = new LoudnessCapture(MeterCaptureReader);
+        if (MeterLoudness) _loudness = capture;
+        else _movieClockCapture = capture;
+        _driver!.Capture = capture;
     }
 
     public override void _ExitTree()
@@ -189,6 +191,8 @@ public partial class DirgeServer : Node
         _driver?.Shutdown();
         _loudness?.Dispose();
         _loudness = null;
+        _movieClockCapture?.Dispose();
+        _movieClockCapture = null;
     }
 
     private static void ParseUserArgs(ref int livePort)
@@ -295,6 +299,7 @@ public partial class DirgeServer : Node
             elapsedSinceLastUpdate: _clock.IsMovie ? null : _clock.ElapsedSinceLastUpdate) { Locale = TranslationServer.GetLocale() };
         _clock.Reset();
         _loudness?.Reset();
+        _movieClockCapture?.Reset();
         if (_pendingLivePort > 0)
         {
             EnableLiveUpdate(_pendingLivePort);
@@ -398,15 +403,16 @@ public partial class DirgeServer : Node
     {
         _banks.Poll();
         _loudness?.Poll();
+        _movieClockCapture?.DiscardSamples();
         if (_system is null)
         {
             return;
         }
 
         _updateWatch.Restart();
-        // Native streams use wall time, not smoothed/scaled gameplay delta. Movie Maker instead
-        // mixes one fixed audio block per rendered frame; its starts/seeks stay on model boundaries.
-        _system.Update(_clock.Tick());
+        // Movie Maker's mixer sample counter includes silent blocks and is independent of
+        // render duration, gameplay scale and filtered command-line flags. Native audio keeps wall time.
+        _system.Update(_clock.Tick(_clock.IsMovie ? _driver!.Capture!.MixedSeconds : 0));
         _updateWatch.Stop();
         LastUpdateMs = _updateWatch.Elapsed.TotalMilliseconds;
         Flush();

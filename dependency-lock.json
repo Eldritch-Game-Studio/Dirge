@@ -1,9 +1,9 @@
 {
   "necronomidom": {
     "repository": "Eldritch-Game-Studio/NecronomiDOM",
-    "sha": "b23301e990c53449882d02d1c5a971c4839fa907",
-    "release_tag": "managed-b23301e990c5",
-    "zip": "necronomidom-managed-b23301e990c53449882d02d1c5a971c4839fa907.zip",
-    "zip_sha256": "dda5898951ff2089aebf4b7bc308a81564285f40632bd297e2f75c24a243e578"
+    "sha": "4ff7b51cd92ae4eb24dca09875be0e33743b095b",
+    "release_tag": "managed-4ff7b51cd92a",
+    "zip": "necronomidom-managed-4ff7b51cd92ae4eb24dca09875be0e33743b095b.zip",
+    "zip_sha256": "06d8c31d7d5cc20f4cf8cef15407014f31d0cbaab7f579103f2e86b6496831a4"
   }
 }
